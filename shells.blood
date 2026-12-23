@@ -1,0 +1,113 @@
+/// Local shell discovery on Windows, ported from `ams-pty`'s `detect_local_shells`.
+namespace winshells
+
+pub struct Shell {
+    id: str
+    label: str
+    program: str
+    args: Vec<str>
+}
+
+/// Shells installed on this machine, in the order ams-term offers them.
+pub fn detect_shells() -> Vec<Shell> needs { std.sys.Env, std.sys.Fs } {
+    let found = Vec.new<Shell>()
+    if find_in_path("pwsh.exe") is .Some(p) {
+        found.push(Shell { id: "pwsh", label: "PowerShell 7", program: p.clone(), args: ["-NoLogo"] })
+    }
+    if find_system_exe("WindowsPowerShell\\v1.0\\powershell.exe") is .Some(p) {
+        found.push(Shell { id: "powershell", label: "Windows PowerShell", program: p.clone(), args: ["-NoLogo"] })
+    }
+    if find_system_exe("cmd.exe") is .Some(p) {
+        found.push(Shell { id: "cmd", label: "Command Prompt", program: p.clone(), args: [] })
+    }
+    if find_git_bash() is .Some(p) {
+        found.push(Shell { id: "bash", label: "Git Bash", program: p.clone(), args: ["--login", "-i"] })
+    }
+    if find_system_exe("wsl.exe") is .Some(p) {
+        found.push(Shell { id: "wsl", label: "WSL", program: p.clone(), args: [] })
+    }
+    found
+}
+
+/// The first of PowerShell 7, Windows PowerShell or `cmd.exe` that is installed.
+pub fn default_shell() -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    if find_in_path("pwsh.exe") is .Some(p) {
+        return .Some(p.clone())
+    }
+    if find_system_exe("WindowsPowerShell\\v1.0\\powershell.exe") is .Some(p) {
+        return .Some(p.clone())
+    }
+    find_system_exe("cmd.exe")
+}
+
+/// `bash.exe` on the PATH is often Windows' WSL launcher, so Git's own install comes first.
+pub fn is_wsl_launcher(path: str) -> bool {
+    let p = std.text.ascii_lower_str(path)
+    p.contains("\\system32\\") || p.contains("\\windowsapps\\") || p.contains("\\sysnative\\")
+}
+
+/// Distribution names from `wsl.exe -l -q`, which writes UTF-16LE (UTF-8 is accepted too).
+/// Only the ASCII range is decoded from UTF-16, which covers WSL distribution names.
+pub fn parse_wsl_distros(output: [u8]) -> Vec<str> {
+    let narrow = std.bytes.Bytes.with_capacity(output.len())
+    for b in output {
+        // Drops the UTF-16 high bytes (NUL for ASCII) and the byte order mark.
+        if b != 0 && b != 0xFF && b != 0xFE {
+            narrow.push_byte(b)
+        }
+    }
+    let text = std.text.from_utf8_lossy(narrow.view_of())
+    let names = Vec.new<str>()
+    for line in text.lines() {
+        let name = line.trim()
+        if !name.is_empty() {
+            names.push(name.clone())
+        }
+    }
+    names
+}
+
+priv fn existing(path: str) -> Option<str> needs { std.sys.Fs } {
+    if std.sys.Fs.exists(path) ?? false { .Some(path.clone()) } else { .None }
+}
+
+priv fn find_in_path(program: str) -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    let .Some(path_var) = std.sys.Env.var("PATH") else { return .None }
+    for dir in path_var.split(";") {
+        if dir.is_empty() {
+            continue
+        }
+        if existing("$dir\\$program") is .Some(found) {
+            return .Some(found.clone())
+        }
+    }
+    .None
+}
+
+/// Looks under `%SystemRoot%\System32` first, so a same-named file on the PATH cannot
+/// stand in for a system shell.
+priv fn find_system_exe(relative: str) -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    let root = std.sys.Env.var("SystemRoot") ?? "C:\\Windows"
+    existing("$root\\System32\\$relative")
+}
+
+priv fn find_git_bash() -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    for var in ["ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"] {
+        if std.sys.Env.var(var) is .Some(dir) {
+            if existing("$dir\\Git\\bin\\bash.exe") is .Some(found) {
+                return .Some(found.clone())
+            }
+        }
+    }
+    if std.sys.Env.var("LOCALAPPDATA") is .Some(dir) {
+        if existing("$dir\\Programs\\Git\\bin\\bash.exe") is .Some(found) {
+            return .Some(found.clone())
+        }
+    }
+    if find_in_path("bash.exe") is .Some(found) {
+        if !is_wsl_launcher(found) {
+            return .Some(found.clone())
+        }
+    }
+    .None
+}

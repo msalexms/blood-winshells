@@ -1,0 +1,5 @@
+/// Discovery of the shells installed on Windows.
+Package {
+    name: "winshells"
+    src: "."
+}

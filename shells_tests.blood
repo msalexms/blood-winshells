@@ -1,0 +1,41 @@
+namespace winshells
+
+test "WSL launchers are not Git Bash" {
+    assert is_wsl_launcher("C:\\Windows\\System32\\bash.exe")
+    assert is_wsl_launcher("C:\\Users\\u\\AppData\\Local\\Microsoft\\WindowsApps\\bash.exe")
+    assert !is_wsl_launcher("D:\\Tools\\Git\\bin\\bash.exe")
+}
+
+test "decodes UTF-16LE and UTF-8 WSL output" {
+    let wide = std.bytes.Bytes.new()
+    for b in std.bytes.of_str("Ubuntu-24.04\r\n\r\ndocker-desktop\r\n") {
+        wide.push_byte(b)
+        wide.push_byte(0)
+    }
+    let names = parse_wsl_distros(wide.view_of())
+    assert names.len() == 2
+    assert names[0] == "Ubuntu-24.04"
+    assert names[1] == "docker-desktop"
+    let narrow = parse_wsl_distros(std.bytes.of_str("Ubuntu\n"))
+    assert narrow.len() == 1
+    assert narrow[0] == "Ubuntu"
+}
+
+test "nothing installed gives no shells" {
+    provide { std.sys.MemFs, std.sys.Env.Test } {
+        assert detect_shells().len() == 0
+        assert default_shell().is_none()
+    }
+}
+
+test "PowerShell 7 on the PATH wins over cmd" {
+    provide { std.sys.MemFs, std.sys.Env.Test } {
+        std.sys.Env.Test.set("PATH", "C:\\ps7")
+        std.sys.Fs.make_dir_all("C:\\ps7")?
+        std.sys.write_text("C:\\ps7\\pwsh.exe", "")?
+        assert (default_shell() ?? "") == "C:\\ps7\\pwsh.exe"
+        let shells = detect_shells()
+        assert shells.len() == 1
+        assert shells[0].id == "pwsh"
+    }
+}
