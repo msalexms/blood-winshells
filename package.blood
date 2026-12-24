@@ -1,5 +1,6 @@
 /// Discovery of the shells installed on Windows.
 Package {
     name: "winshells"
+    version: "0.1.0"
     src: "."
 }
