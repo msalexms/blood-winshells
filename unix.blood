@@ -1,0 +1,65 @@
+/// Shells on Linux and other Unix systems: the user's, then those of shells(5).
+namespace winshells
+
+
+priv fn unix_shells() -> Vec<Shell> needs { std.sys.Env, std.sys.Fs } {
+    let paths = Vec.new<str>()
+    if std.sys.Env.var("SHELL") is .Some(own) { paths.push(own.clone()) }
+    let listed = try { std.sys.Fs.read_text("/etc/shells")? } catch { _ => "/bin/bash\n/bin/sh\n" }
+    for path in listed_shells(listed) { paths.push(path.clone()) }
+    let found = Vec.new<Shell>()
+    for path in paths {
+        let name = shell_name(path)
+        let known: bool = false
+        // The same one is often at /bin and at /usr/bin.
+        for s in found { if s.id == name { known = true } }
+        if known || !path.starts_with("/") || !for_people(name) { continue }
+        if existing(path).is_some() { found.push(Shell { id: name.clone(), label: shell_label(name), program: path.clone(), args: [] }) }
+    }
+    found
+}
+
+priv fn unix_default() -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    let shells = unix_shells()
+    // Only the first one can be the user's: the rest are in the order of the file.
+    if std.sys.Env.var("SHELL") is .Some(own) {
+        if shells.len() > 0 && shells[0].program == own { return .Some(own.clone()) }
+    }
+    for path in ["/bin/bash", "/usr/bin/bash", "/bin/sh"] {
+        if existing(path) is .Some(found) { return .Some(found.clone()) }
+    }
+    if shells.len() > 0 { .Some(shells[0].program.clone()) } else { .None }
+}
+
+/// The paths of a shells(5) file: one in each line, with `#` before the comments.
+priv fn listed_shells(text: str) -> Vec<str> {
+    let out = Vec.new<str>()
+    for raw in text.split("\n") {
+        let line = raw.trim()
+        if line.starts_with("/") { out.push(line.clone()) }
+    }
+    out
+}
+
+priv fn shell_name(path: str) -> str {
+    let name: str = path.clone()
+    for part in path.split("/") { name = part.clone() }
+    name
+}
+
+/// Some are in `/etc/shells` for other uses, and don't give a normal session.
+priv fn for_people(name: str) -> bool {
+    if name.is_empty() { return false }
+    for other in ["rbash", "rzsh", "rksh", "rksh93", "nologin", "false", "git-shell", "systemd-home-fallback-shell", "tmux", "screen"] { if other == name { return false } }
+    true
+}
+
+priv fn shell_label(name: str) -> str {
+    match name {
+        "pwsh" => "PowerShell 7",
+        "bash" => "Bash",
+        "zsh" => "Zsh",
+        "nu" => "Nushell",
+        _ => name.clone(),
+    }
+}

@@ -1,4 +1,4 @@
-/// Local shell discovery on Windows, ported from `ams-pty`'s `detect_local_shells`.
+/// The shells installed on this computer, on Windows or Linux.
 namespace winshells
 
 pub struct Shell {
@@ -8,8 +8,18 @@ pub struct Shell {
     args: Vec<str>
 }
 
-/// Shells installed on this machine, in the order ams-term offers them.
+/// Shells installed on this machine, the preferred ones first.
 pub fn detect_shells() -> Vec<Shell> needs { std.sys.Env, std.sys.Fs } {
+    if std.os.target() is .Windows { windows_shells() } else { unix_shells() }
+}
+
+/// The shell to open when nobody chooses: on Windows the first of PowerShell 7, Windows PowerShell
+/// or `cmd.exe` that is installed; elsewhere the user's own, or else bash or sh.
+pub fn default_shell() -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    if std.os.target() is .Windows { windows_default() } else { unix_default() }
+}
+
+priv fn windows_shells() -> Vec<Shell> needs { std.sys.Env, std.sys.Fs } {
     let found = Vec.new<Shell>()
     if find_in_path("pwsh.exe") is .Some(p) {
         found.push(Shell { id: "pwsh", label: "PowerShell 7", program: p.clone(), args: ["-NoLogo"] })
@@ -29,8 +39,7 @@ pub fn detect_shells() -> Vec<Shell> needs { std.sys.Env, std.sys.Fs } {
     found
 }
 
-/// The first of PowerShell 7, Windows PowerShell or `cmd.exe` that is installed.
-pub fn default_shell() -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+priv fn windows_default() -> Option<str> needs { std.sys.Env, std.sys.Fs } {
     if find_in_path("pwsh.exe") is .Some(p) {
         return .Some(p.clone())
     }

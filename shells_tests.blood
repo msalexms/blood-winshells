@@ -25,6 +25,8 @@ test "nothing installed gives no shells" {
     provide { std.sys.MemFs, std.sys.Env.Test } {
         assert detect_shells().len() == 0
         assert default_shell().is_none()
+        assert windows_shells().len() == 0
+        assert unix_shells().len() == 0
     }
 }
 
@@ -33,8 +35,8 @@ test "PowerShell 7 on the PATH wins over cmd" {
         std.sys.Env.Test.set("PATH", "C:\\ps7")
         std.sys.Fs.make_dir_all("C:\\ps7")?
         std.sys.write_text("C:\\ps7\\pwsh.exe", "")?
-        assert (default_shell() ?? "") == "C:\\ps7\\pwsh.exe"
-        let shells = detect_shells()
+        assert (windows_default() ?? "") == "C:\\ps7\\pwsh.exe"
+        let shells = windows_shells()
         assert shells.len() == 1
         assert shells[0].id == "pwsh"
     }

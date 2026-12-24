@@ -1,0 +1,38 @@
+namespace winshells
+
+priv fn install(paths: [str]) needs { std.sys.Fs } fails { std.sys.IoError } {
+    for dir in ["/etc", "/bin", "/usr/bin"] { std.sys.Fs.make_dir_all(dir)? }
+    for path in paths { std.sys.write_text(path, "")? }
+}
+
+test "the user's shell comes first, then the others without repeating" {
+    provide { std.sys.MemFs, std.sys.Env.Test } {
+        std.sys.Env.Test.set("SHELL", "/usr/bin/zsh")
+        install(["/bin/sh", "/bin/bash", "/usr/bin/bash", "/usr/bin/zsh", "/bin/rbash", "/usr/bin/tmux"])?
+        std.sys.write_text("/etc/shells", "# /etc/shells: valid login shells\n/bin/sh\n/usr/bin/bash\n/bin/bash\n/bin/rbash\n/usr/bin/tmux\n/usr/bin/fish\n/usr/bin/zsh\n")?
+        let shells = unix_shells()
+        assert shells.len() == 3
+        assert shells[0].id == "zsh" && shells[0].program == "/usr/bin/zsh"
+        assert shells[1].id == "sh"
+        assert shells[2].label == "Bash" && shells[2].program == "/usr/bin/bash"
+        assert (unix_default() ?? "") == "/usr/bin/zsh"
+    }
+}
+
+test "without SHELL or its file bash is the default" {
+    provide { std.sys.MemFs, std.sys.Env.Test } {
+        install(["/bin/sh", "/bin/bash"])?
+        assert unix_shells().len() == 2
+        assert (unix_default() ?? "") == "/bin/bash"
+        // One that was removed isn't used.
+        std.sys.Env.Test.set("SHELL", "/bin/fish")
+        assert (unix_default() ?? "") == "/bin/bash"
+    }
+}
+
+test "this computer has a shell" {
+    provide { std.sys.SystemEnv, std.sys.SystemFs } {
+        assert detect_shells().len() > 0
+        assert default_shell().is_some()
+    }
+}

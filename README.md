@@ -1,6 +1,6 @@
 # blood-winshells
 
-**Windows shell discovery for Blood.** Finds the shells installed on a Windows machine: PowerShell 7, Windows PowerShell, Command Prompt, Git Bash and WSL.
+**Shell discovery for Blood, on Windows and Linux.** On Windows it finds PowerShell 7, Windows PowerShell, Command Prompt, Git Bash and WSL. On Linux, the user's shell and those in `/etc/shells`.
 
 Requires Blood 0.0.19. Blood is pre-alpha, so expect this library to change with it.
 
@@ -10,7 +10,7 @@ In your `package.blood`:
 
 ```blood
 deps: [
-    Dep { name: "winshells", source: .Git { url: "https://github.com/msalexms/blood-winshells", tag: "v0.1.0" }, caps: [.Env, .Fs] }
+    Dep { name: "winshells", source: .Git { url: "https://github.com/msalexms/blood-winshells", tag: "v0.2.0" }, caps: [.Env, .Fs] }
 ]
 ```
 
@@ -31,12 +31,13 @@ provide { std.sys.Host } {
 | API | What it does |
 | --- | --- |
 | `detect_shells` | Id, label, full program path and default arguments of each shell |
-| `default_shell` | PowerShell 7, else Windows PowerShell, else `cmd.exe` |
+| `default_shell` | PowerShell 7, else Windows PowerShell, else `cmd.exe`. On Linux `$SHELL`, else bash, else `sh` |
 | `parse_wsl_distros` | Names from the UTF-16 output of `wsl -l -q` |
 
 ## Limits
 
 - `detect_shells` offers WSL as one entry; run `wsl -l -q` yourself and use `parse_wsl_distros` to list distributions.
+- On Linux a shell that is installed but isn't in `/etc/shells` nor in `$SHELL` isn't found.
 
 ## Develop
 
